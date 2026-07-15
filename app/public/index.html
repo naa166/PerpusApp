@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Manajemen Buku Perpustakaan</title>
+<style>
+  :root { --primary:#2563eb; --bg:#f4f6fb; --card:#ffffff; --text:#1f2937; --danger:#dc2626; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); margin:0; padding:24px; color: var(--text); }
+  h1 { text-align:center; color: var(--primary); }
+  .container { max-width: 900px; margin: 0 auto; }
+  .card { background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 20px; }
+  form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  input { padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
+  button { cursor: pointer; border: none; border-radius: 8px; padding: 10px 16px; font-weight: 600; }
+  .btn-primary { background: var(--primary); color: white; grid-column: span 2; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th, td { padding: 10px; text-align: left; border-bottom: 1px solid #e5e7eb; font-size: 14px; }
+  th { background: #eef2ff; }
+  .btn-edit { background: #f59e0b; color: white; margin-right: 6px; }
+  .btn-delete { background: var(--danger); color: white; }
+  #status { font-size: 13px; color: #6b7280; margin-top: 8px; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; background:#e0f2fe; color:#0369a1; font-size:12px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📚 Manajemen Buku Perpustakaan</h1>
+  <p style="text-align:center">Status backend: <span id="health" class="badge">memeriksa...</span></p>
+
+  <div class="card">
+    <h3 id="formTitle">Tambah Buku</h3>
+    <form id="bookForm">
+      <input type="hidden" id="bookId" />
+      <input type="text" id="judul" placeholder="Judul buku" required />
+      <input type="text" id="penulis" placeholder="Penulis" required />
+      <input type="number" id="tahun_terbit" placeholder="Tahun terbit" required />
+      <input type="number" id="stok" placeholder="Stok" min="0" required />
+      <button type="submit" class="btn-primary" id="submitBtn">Simpan</button>
+    </form>
+    <div id="status"></div>
+  </div>
+
+  <div class="card">
+    <h3>Daftar Buku</h3>
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Judul</th><th>Penulis</th><th>Tahun</th><th>Stok</th><th>Aksi</th></tr>
+      </thead>
+      <tbody id="bookTableBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const API = '/api/books';
+
+async function checkHealth() {
+  const el = document.getElementById('health');
+  try {
+    const res = await fetch('/health');
+    const data = await res.json();
+    el.textContent = data.status === 'ok' ? 'OK - DB terhubung' : 'DB bermasalah';
+    el.style.background = data.status === 'ok' ? '#dcfce7' : '#fee2e2';
+    el.style.color = data.status === 'ok' ? '#15803d' : '#b91c1c';
+  } catch {
+    el.textContent = 'Tidak dapat terhubung';
+    el.style.background = '#fee2e2';
+  }
+}
+
+async function loadBooks() {
+  const res = await fetch(API);
+  const { data } = await res.json();
+  const tbody = document.getElementById('bookTableBody');
+  tbody.innerHTML = '';
+  data.forEach(b => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${b.id}</td>
+      <td>${b.judul}</td>
+      <td>${b.penulis}</td>
+      <td>${b.tahun_terbit}</td>
+      <td>${b.stok}</td>
+      <td>
+        <button class="btn-edit" onclick="editBook(${b.id}, '${b.judul.replace(/'/g,"\\'")}', '${b.penulis.replace(/'/g,"\\'")}', ${b.tahun_terbit}, ${b.stok})">Edit</button>
+        <button class="btn-delete" onclick="deleteBook(${b.id})">Hapus</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function editBook(id, judul, penulis, tahun_terbit, stok) {
+  document.getElementById('bookId').value = id;
+  document.getElementById('judul').value = judul;
+  document.getElementById('penulis').value = penulis;
+  document.getElementById('tahun_terbit').value = tahun_terbit;
+  document.getElementById('stok').value = stok;
+  document.getElementById('formTitle').textContent = 'Edit Buku #' + id;
+  document.getElementById('submitBtn').textContent = 'Update';
+}
+
+async function deleteBook(id) {
+  if (!confirm('Hapus buku ini?')) return;
+  await fetch(`${API}/${id}`, { method: 'DELETE' });
+  loadBooks();
+}
+
+document.getElementById('bookForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('bookId').value;
+  const payload = {
+    judul: document.getElementById('judul').value,
+    penulis: document.getElementById('penulis').value,
+    tahun_terbit: Number(document.getElementById('tahun_terbit').value),
+    stok: Number(document.getElementById('stok').value)
+  };
+  const statusEl = document.getElementById('status');
+  const res = await fetch(id ? `${API}/${id}` : API, {
+    method: id ? 'PUT' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const result = await res.json();
+  if (!res.ok) {
+    statusEl.textContent = 'Error: ' + (result.details ? result.details.join(', ') : result.error);
+    statusEl.style.color = 'red';
+    return;
+  }
+  statusEl.textContent = 'Berhasil disimpan.';
+  statusEl.style.color = 'green';
+  e.target.reset();
+  document.getElementById('bookId').value = '';
+  document.getElementById('formTitle').textContent = 'Tambah Buku';
+  document.getElementById('submitBtn').textContent = 'Simpan';
+  loadBooks();
+});
+
+checkHealth();
+loadBooks();
+setInterval(checkHealth, 15000);
+</script>
+</body>
+</html>

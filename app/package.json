@@ -1,0 +1,20 @@
+{
+  "name": "perpus-app",
+  "version": "1.0.0",
+  "description": "Aplikasi Manajemen Buku Perpustakaan - UAS Cloud Computing",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "test": "jest --runInBand --detectOpenHandles"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "mysql2": "^3.10.0",
+    "dotenv": "^16.4.5",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^7.0.0"
+  }
+}

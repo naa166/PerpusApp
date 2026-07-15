@@ -1,0 +1,71 @@
+name: CI/CD - Perpustakaan App
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  build-test-and-image:
+    runs-on: ubuntu-latest
+
+    # MySQL disediakan sebagai service container agar integration test
+    # (dan health check) dapat benar-benar terhubung ke database nyata.
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_ci_pass
+          MYSQL_DATABASE: perpus_db
+          MYSQL_USER: perpus_user
+          MYSQL_PASSWORD: perpus_ci_pass
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot_ci_pass"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      # 1. Checkout source code
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Setup Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: app/package-lock.json
+
+      # 3. Instalasi dependency
+      - name: Install dependencies
+        working-directory: ./app
+        run: npm install
+
+      # 4. Siapkan skema database untuk integration test
+      - name: Load database schema
+        run: |
+          mysql -h127.0.0.1 -uroot -proot_ci_pass perpus_db < db/init.sql
+
+      # 5. Automated testing
+      - name: Run automated tests
+        working-directory: ./app
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: perpus_user
+          DB_PASSWORD: perpus_ci_pass
+          DB_NAME: perpus_db
+        run: npm test
+
+      # 6. Docker build
+      - name: Build Docker image
+        run: docker build -t perpus-app:${{ github.sha }} ./app
+
+      # 7. Verifikasi image berhasil dibangun
+      - name: List built image
+        run: docker images perpus-app
